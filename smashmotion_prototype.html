@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SmashMotion Prototype</title>
+<style>
+body{
+    margin:0;
+    overflow:hidden;
+    background:#101820;
+    font-family:Arial,sans-serif;
+    color:white;
+}
+canvas{
+    display:block;
+    background:linear-gradient(#1d3d5a,#0d1c2b);
+}
+#ui{
+    position:absolute;
+    top:10px;
+    left:10px;
+    z-index:10;
+    background:rgba(0,0,0,0.4);
+    padding:12px;
+    border-radius:12px;
+}
+button{
+    padding:10px;
+    border:none;
+    border-radius:8px;
+    font-size:16px;
+}
+</style>
+</head>
+<body>
+<div id="ui">
+<h2>🏓 SmashMotion Prototype</h2>
+<p>Mova o celular como uma raquete.</p>
+<p>Incline para esquerda/direita para mover.</p>
+<p>Movimento rápido = smash.</p>
+<button onclick="enableMotion()">Ativar Movimento</button>
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+function resize(){
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener("resize", resize);
+
+let paddle = {
+    x: window.innerWidth/2,
+    y: window.innerHeight-80,
+    w: 140,
+    h: 18,
+    speed: 0
+};
+
+let ball = {
+    x: window.innerWidth/2,
+    y: 150,
+    r: 12,
+    vx: 6,
+    vy: 6,
+    spin:0
+};
+
+let score = 0;
+let smashEffect = 0;
+
+function enableMotion(){
+    if(typeof DeviceOrientationEvent !== "undefined" &&
+       typeof DeviceOrientationEvent.requestPermission === "function"){
+        DeviceOrientationEvent.requestPermission()
+        .then(permissionState => {
+            if(permissionState === "granted"){
+                window.addEventListener("deviceorientation", handleOrientation);
+            }
+        });
+    } else {
+        window.addEventListener("deviceorientation", handleOrientation);
+    }
+}
+
+function handleOrientation(event){
+    let gamma = event.gamma || 0;
+    paddle.x += gamma * 0.8;
+
+    if(paddle.x < paddle.w/2) paddle.x = paddle.w/2;
+    if(paddle.x > canvas.width-paddle.w/2)
+        paddle.x = canvas.width-paddle.w/2;
+}
+
+let lastMove = 0;
+
+window.addEventListener("devicemotion", e=>{
+    let acc = e.accelerationIncludingGravity;
+    if(!acc) return;
+
+    let strength = Math.abs(acc.x)+Math.abs(acc.y)+Math.abs(acc.z);
+
+    if(strength > 35){
+        smashEffect = 20;
+        ball.vy *= 1.08;
+        ball.vx *= 1.04;
+    }
+});
+
+function drawTable(){
+    ctx.fillStyle = "#156d32";
+    ctx.fillRect(100,80,canvas.width-200,canvas.height-160);
+
+    ctx.strokeStyle = "white";
+    ctx.lineWidth = 4;
+
+    ctx.beginPath();
+    ctx.moveTo(canvas.width/2,80);
+    ctx.lineTo(canvas.width/2,canvas.height-80);
+    ctx.stroke();
+}
+
+function drawPaddle(){
+    ctx.save();
+
+    if(smashEffect>0){
+        ctx.shadowBlur = 25;
+        ctx.shadowColor = "orange";
+        smashEffect--;
+    }
+
+    ctx.fillStyle = "#e53935";
+    ctx.fillRect(
+        paddle.x-paddle.w/2,
+        paddle.y-paddle.h/2,
+        paddle.w,
+        paddle.h
+    );
+    ctx.restore();
+}
+
+function drawBall(){
+    ctx.save();
+
+    let grad = ctx.createRadialGradient(
+        ball.x-3,
+        ball.y-3,
+        2,
+        ball.x,
+        ball.y,
+        ball.r
+    );
+
+    grad.addColorStop(0,"white");
+    grad.addColorStop(1,"#cccccc");
+
+    ctx.fillStyle = grad;
+
+    ctx.beginPath();
+    ctx.arc(ball.x,ball.y,ball.r,0,Math.PI*2);
+    ctx.fill();
+
+    ctx.restore();
+}
+
+function update(){
+    ball.x += ball.vx;
+    ball.y += ball.vy;
+
+    if(ball.x < ball.r || ball.x > canvas.width-ball.r){
+        ball.vx *= -1;
+    }
+
+    if(ball.y < ball.r){
+        ball.vy *= -1;
+    }
+
+    if(
+        ball.y + ball.r > paddle.y-paddle.h/2 &&
+        ball.x > paddle.x-paddle.w/2 &&
+        ball.x < paddle.x+paddle.w/2
+    ){
+        ball.vy = -Math.abs(ball.vy);
+
+        let diff = ball.x - paddle.x;
+        ball.vx = diff * 0.12;
+
+        score++;
+    }
+
+    if(ball.y > canvas.height+50){
+        score = 0;
+        ball.x = canvas.width/2;
+        ball.y = 150;
+        ball.vx = 6;
+        ball.vy = 6;
+    }
+}
+
+function drawUI(){
+    ctx.fillStyle = "white";
+    ctx.font = "30px Arial";
+    ctx.fillText("Pontos: "+score,20,50);
+}
+
+function loop(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    drawTable();
+    update();
+    drawPaddle();
+    drawBall();
+    drawUI();
+
+    requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
